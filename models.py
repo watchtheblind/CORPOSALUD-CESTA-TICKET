@@ -1,4 +1,4 @@
-"""Modelo de datos del empleado. Sin lógica, solo estructura."""
+"""Modelos de datos puros (sin UI)."""
 
 from dataclasses import dataclass, field
 from typing import Any
@@ -38,3 +38,18 @@ class Empleado:
     def to_dict(self) -> dict:
         """Convierte a diccionario para escritura genérica."""
         return {k: v for k, v in self.__dict__.items()}
+
+@dataclass
+class EntradaCMPCustom:
+    """Datos de un empleado con CMP custom."""
+    cedula: str
+    dependencia: str
+    observaciones: str
+
+
+@dataclass
+class EntradaRetroactivo:
+    """Datos de un empleado con retroactivo."""
+    cedula: str
+    motivo: str
+    meses: list[str]  # ["01", "03", "05"]

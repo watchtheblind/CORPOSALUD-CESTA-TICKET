@@ -1,51 +1,105 @@
-"""Gestión de montos históricos de cesta ticket por mes."""
+"""Gestión de montos históricos de cesta ticket (SQLite WAL)."""
 
 import json
+import sqlite3
+import threading
+from datetime import datetime, timezone
 from pathlib import Path
-from datetime import datetime
 from typing import Optional
 
 
 class GestorMontos:
-    """Lee, consulta y actualiza el JSON de montos retroactivos."""
+    """Persistencia de montos por (anio, mes) con API compatible."""
 
     def __init__(self, ruta: str):
         self._ruta = Path(ruta)
-        self._datos: dict[str, dict[str, float]] = {}
-        self.cargar_desde_disco()
+        if self._ruta.suffix.lower() == '.json':
+            self._db_path = self._ruta.with_suffix('.db')
+            self._json_path = self._ruta
+        else:
+            self._db_path = self._ruta
+            self._json_path = self._ruta.with_suffix('.json')
+        self._lock = threading.Lock()
+        self._conn = sqlite3.connect(str(self._db_path), check_same_thread=False)
+        self._conn.execute('PRAGMA journal_mode=WAL')
+        self._conn.execute('PRAGMA synchronous=NORMAL')
+        self._init_db()
+        self._auto_migrate_if_needed()
+
+    def _init_db(self) -> None:
+        with self._lock:
+            self._conn.execute(
+                '''
+                CREATE TABLE IF NOT EXISTS montos (
+                    anio TEXT NOT NULL,
+                    mes TEXT NOT NULL,
+                    monto REAL NOT NULL,
+                    updated_at TEXT NOT NULL,
+                    PRIMARY KEY (anio, mes)
+                )
+                '''
+            )
+            self._conn.commit()
+
+    def _auto_migrate_if_needed(self) -> None:
+        with self._lock:
+            count = self._conn.execute('SELECT COUNT(*) FROM montos').fetchone()[0]
+        if count == 0 and self._json_path.exists():
+            self._migrate_from_json(self._json_path)
+
+    def _migrate_from_json(self, ruta_json: Path) -> None:
+        try:
+            raw = json.loads(ruta_json.read_text(encoding='utf-8'))
+        except Exception:
+            return
+        rows = []
+        now = datetime.now(timezone.utc).isoformat()
+        for anio, meses in (raw or {}).items():
+            if not isinstance(meses, dict):
+                continue
+            for mes, monto in meses.items():
+                if monto is None:
+                    continue
+                rows.append((str(anio), f"{int(mes):02d}", float(monto), now))
+        if not rows:
+            return
+        with self._lock:
+            self._conn.executemany(
+                'INSERT OR REPLACE INTO montos(anio, mes, monto, updated_at) VALUES (?, ?, ?, ?)',
+                rows,
+            )
+            self._conn.commit()
 
     def cargar_desde_disco(self):
-        """Carga el JSON. Si no existe, crea uno vacío."""
-        if self._ruta.exists():
-            with open(self._ruta, encoding='utf-8') as f:
-                raw = json.load(f)
-            self._datos = {}
-            for anio, meses in raw.items():
-                self._datos[anio] = {
-                    mes: monto
-                    for mes, monto in meses.items()
-                    if monto is not None
-                }
-        else:
-            self._datos = {}
+        """Compat: recarga no-op (SQLite es fuente)."""
+        return None
 
     def guardar_en_disco(self):
-        """Guarda el estado actual del caché en el archivo físico."""
-        self._ruta.parent.mkdir(parents=True, exist_ok=True)
-        with open(self._ruta, 'w', encoding='utf-8') as f:
-            json.dump(self._datos, f, indent=2, ensure_ascii=False)
+        """Compat: no-op (SQLite persiste por operación)."""
+        return None
 
     def obtener_monto(self, anio: str, mes: str) -> Optional[float]:
-        return self._datos.get(anio, {}).get(mes)
+        mes = f"{int(mes):02d}"
+        with self._lock:
+            row = self._conn.execute(
+                'SELECT monto FROM montos WHERE anio=? AND mes=?',
+                (str(anio), mes),
+            ).fetchone()
+        return float(row[0]) if row else None
 
     def existe_monto(self, anio: str, mes: str) -> bool:
         return self.obtener_monto(anio, mes) is not None
 
     def registrar_monto(self, anio: str, mes: str, monto: float):
-        if anio not in self._datos:
-            self._datos[anio] = {}
-        self._datos[anio][mes] = monto
-        self.guardar_en_disco()
+        mes = f"{int(mes):02d}"
+        now = datetime.now(timezone.utc).isoformat()
+        with self._lock:
+            self._conn.execute(
+                'INSERT INTO montos(anio, mes, monto, updated_at) VALUES (?, ?, ?, ?) '
+                'ON CONFLICT(anio, mes) DO UPDATE SET monto=excluded.monto, updated_at=excluded.updated_at',
+                (str(anio), mes, float(monto), now),
+            )
+            self._conn.commit()
 
     def meses_sin_monto(self, anio: str, hasta_mes: str) -> list[str]:
         faltantes = []
@@ -54,8 +108,17 @@ class GestorMontos:
             if not self.existe_monto(anio, mes_str):
                 faltantes.append(mes_str)
         return faltantes
-        
+
     @property
     def get_datos(self):
-        """Acceso de solo lectura a los datos cargados."""
-        return self._datos
+        """Lectura compatible: dict anio -> {mes: monto}."""
+        with self._lock:
+            rows = self._conn.execute('SELECT anio, mes, monto FROM montos ORDER BY anio, mes').fetchall()
+        datos: dict[str, dict[str, float]] = {}
+        for anio, mes, monto in rows:
+            datos.setdefault(str(anio), {})[str(mes)] = float(monto)
+        return datos
+
+    def close(self) -> None:
+        with self._lock:
+            self._conn.close()

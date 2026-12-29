@@ -5,7 +5,7 @@ from readers import ExcelReader
 from config import CONFIG
 from formulas import formula_largo_cuenta
 from montos import GestorMontos
-from ui_retroactivos import EntradaRetroactivo
+from models import EntradaRetroactivo
 from base_processor import ProcesadorBase
 
 class ProcesadorRetroactivo(ProcesadorBase):
