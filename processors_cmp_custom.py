@@ -9,7 +9,7 @@ Opera sobre la hoja ACTIVOS del template.
 from models import Empleado
 from readers import ExcelReader
 from config import CONFIG
-from ui_cmp import EntradaCMPCustom
+from models import EntradaCMPCustom
 from base_processor import ProcesadorBase
 
 

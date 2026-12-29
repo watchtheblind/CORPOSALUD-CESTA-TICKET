@@ -1,6 +1,7 @@
 """Responsabilidad única: escribir datos en la plantilla Excel."""
 
 from datetime import datetime
+from typing import Union
 from models import Empleado
 from readers import limpiar_texto
 

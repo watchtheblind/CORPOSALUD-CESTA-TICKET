@@ -1,9 +1,23 @@
 """Carga y valida la configuración desde JSON."""
 
 import json
+import os
 from pathlib import Path
 from dataclasses import dataclass
 from typing import Optional
+
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+
+
+def _resolve_repo_path(value: str) -> str:
+    """Resuelve ruta relativa contra la raiz del repo; conserva absoluta."""
+    if not value:
+        return value
+    p = Path(value)
+    if p.is_absolute():
+        return str(p)
+    return str((REPO_ROOT / p).resolve())
 
 
 @dataclass(frozen=True)
@@ -28,12 +42,12 @@ class Configuracion:
     campos: list[CampoMapeo]
     campos_cmp: list[CampoMapeo]
     campos_retroactivo: list[CampoMapeo]
-    columnas_fecha: list[str]   
-    columna_cuenta_bancaria: str  
+    columnas_fecha: list[str]
+    columna_cuenta_bancaria: str
     nombres_hojas: dict[str, str]
     columnas_nombre: list[str]
     columnas_reglas: ColumnasReglas
-    umbral_extranjero: int          
+    umbral_extranjero: int
     excepcion_cedula_e: str
     columna_cuenta_activa: str
     motivos_cmp: dict[str, str]
@@ -70,18 +84,22 @@ def cargar_configuracion(ruta: str = None) -> Configuracion:
     campos_retro = _parsear_campos(datos['campos_retroactivo'])
     reglas = ColumnasReglas(**datos['columnas_reglas'])
     hojas = datos.get('nombres_hojas', {
-        "activos": "ACTIVOS", 
-        "cmp": "CMP", 
+        "activos": "ACTIVOS",
+        "cmp": "CMP",
         "retroactivos": "RETROACTIVOS"
     })
     defaults = datos['valores_default']
+
+    plantilla_path = os.environ.get('TEMPLATE_PATH') or defaults['plantilla_path']
+    plantilla_path = _resolve_repo_path(plantilla_path)
+    ruta_montos = _resolve_repo_path(datos['ruta_montos_retroactivos'])
 
     return Configuracion(
         campos=campos,
         campos_cmp=campos_cmp,
         campos_retroactivo=campos_retro,
-        columnas_fecha=datos['columnas_fecha'],           # <-- FALTABA ESTE
-        columna_cuenta_bancaria=datos['columna_cuenta_bancaria'], # <-- FALTABA ESTE
+        columnas_fecha=datos['columnas_fecha'],
+        columna_cuenta_bancaria=datos['columna_cuenta_bancaria'],
         nombres_hojas=hojas,
         columnas_nombre=datos['columnas_nombre'],
         columnas_reglas=reglas,
@@ -91,11 +109,11 @@ def cargar_configuracion(ruta: str = None) -> Configuracion:
         motivos_cmp=datos['motivos_cmp'],
         motivos_retroactivo=datos['motivos_retroactivo'],
         meses_abreviados=datos['meses_abreviados'],
-        ruta_montos_retroactivos=datos['ruta_montos_retroactivos'],
+        ruta_montos_retroactivos=ruta_montos,
         horarios=datos['horarios'],
         horario_default=defaults['horario'],
         estado_region_default=defaults['estado_region'],
-        plantilla_path=defaults['plantilla_path'],
+        plantilla_path=plantilla_path,
         columna_desc_dias=defaults.get('columna_desc_dias', '179 DESC. DIA(S) NO LABORADO'),
         rangos_descuento_dias=defaults.get('rangos_descuento_dias', [
             {"max": 20, "dias": 1},
@@ -125,7 +143,7 @@ def _validar_estructura(datos: dict):
         'campos', 'campos_cmp', 'campos_retroactivo',
         'columnas_nombre', 'columnas_reglas',
         'columna_cuenta_activa', 'motivos_cmp',
-        'columnas_fecha',        
+        'columnas_fecha',
         'columna_cuenta_bancaria',
         'motivos_retroactivo', 'meses_abreviados',
         'ruta_montos_retroactivos',

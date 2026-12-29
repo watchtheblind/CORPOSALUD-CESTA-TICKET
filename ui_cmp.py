@@ -2,18 +2,13 @@
 
 import tkinter as tk
 from tkinter import ttk, messagebox, filedialog
-from dataclasses import dataclass
 from typing import Optional
 
 import pandas as pd
 
+from models import EntradaCMPCustom
 
-@dataclass
-class EntradaCMPCustom:
-    """Datos de un empleado con CMP custom."""
-    cedula: str
-    dependencia: str
-    observaciones: str
+__all__ = ["EntradaCMPCustom", "DialogoCMPCustom"]
 
 
 class DialogoCMPCustom:

@@ -3,15 +3,10 @@
 import tkinter as tk
 from tkinter import ttk, messagebox, simpledialog
 from typing import Optional
-from dataclasses import dataclass, field
 
+from models import EntradaRetroactivo
 
-@dataclass
-class EntradaRetroactivo:
-    """Datos de un empleado con retroactivo."""
-    cedula: str
-    motivo: str
-    meses: list[str]  # ["01", "03", "05"] → Ene, Mar, May
+__all__ = ["EntradaRetroactivo", "DialogoMontosNuevos", "DialogoRetroactivos"]
 
 
 class DialogoMontosNuevos:
